@@ -90,3 +90,45 @@
 
 ## Сборка во время разработки
 Чтобы не проходить каждый раз процедуру копирования вашей сборки модуля в папку _deploy_, просто используйте команду `mvn clean install` и перезапускайте Агрегат. Он сразу подхватит последнюю версию вашего модуля и установит ее.
+
+# API
+## AbstractVerticle
+Ваш главный класс должен расширять абстрактный класс `io.vertx.core.AbstractVerticle` из фреймворка Vertx.
+
+## Метод start
+Главный файл модуля должен иметь метод `start`. Он вызывается фреймворком при старте модуля. Существует два вида этого метода - синхронный и асинхронный. Первый нужно использовать, если процедура инициализации модуля быстрая и не связана с трудоемкими операциями. Второй нужен в обратном случае. Вот примеры на языке Java.
+
+### Синхронный старт
+```java
+@Override
+public void start() throws Exception {
+  vertx.eventBus().consumer("cmd.datetime.time", m -> {
+    m.reply(getTime());
+  });
+}
+```
+
+Здесь мы просто зарегистрировали слушателя на нужное нам событие. Это быстрая операция, поэтому можно использовать синхронный вариант. Если нужно сообщить об ошибке в таком методе, то нужно просто выбросить исключение любого типа с текстом ошибки.
+
+### Асинхронный старт
+```java
+    @Override
+    public void start(Future<Void> f) throws Exception {
+        String accessKey = config().getString("accessKey");
+        String secretKey = config().getString("secretKey");
+        if (accessKey == null || accessKey.isEmpty() || secretKey == null || secretKey.isEmpty()) {
+            f.fail("Provide your access and secret keys in config file");
+            return;
+        }
+
+        BasicAWSCredentials credentials = new BasicAWSCredentials(accessKey, secretKey);
+        client = new IvonaSpeechCloudClient(new StaticCredentialsProvider(credentials));
+        client.setEndpoint(ENDPOINT);
+        vertx.eventBus().consumer("tts.say", msg -> {
+            ...
+        });
+
+        f.complete();
+    }
+```
+Здесь происходит создание клиента для стороннего сервиса, что может занять время, поэтому используется асинхронный вид старта. В этом случае модуль **обязан** вызвать на объекте `Future` либо метод `fail` в случае ошибки, либо `complete` в случае удачного старта.
